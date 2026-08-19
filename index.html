@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ref Timer">
+<meta name="theme-color" content="#15161a">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-32.png" sizes="32x32">
+<title>Reference Timer</title>
+<style>
+  :root{
+    --bg:#15161a; --panel:#1d1f26; --panel2:#242631; --border:#33364199;
+    --text:#eef0f5; --sub:#9a9db0; --accent:#7c9dff; --accent2:#4f6fe0;
+    --good:#5fd68a; --warn:#f0b354; --bad:#f26d6d;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;}
+  #setup{max-width:900px;margin:0 auto;padding:32px 24px 80px;}
+  h1{font-size:22px;font-weight:600;margin:0 0 4px;}
+  .tagline{color:var(--sub);font-size:14px;margin-bottom:28px;}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:18px;}
+  .card h2{font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--sub);margin:0 0 14px;font-weight:600;}
+  button{font:inherit;cursor:pointer;border:none;border-radius:8px;padding:9px 14px;background:var(--panel2);color:var(--text);transition:.15s;}
+  button:hover{background:#2d303d;}
+  button.primary{background:var(--accent2);color:#fff;font-weight:600;}
+  button.primary:hover{background:var(--accent);}
+  button.ghost{background:transparent;border:1px solid var(--border);}
+  button.danger:hover{background:#4a2626;color:#ffb3b3;}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+  input[type=text],input[type=number]{font:inherit;background:var(--panel2);border:1px solid var(--border);color:var(--text);
+    border-radius:6px;padding:7px 9px;}
+  input[type=number]{width:64px;}
+  select{font:inherit;background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:7px 9px;}
+  .row{display:flex;align-items:center;gap:10px;}
+  .folder-row{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--panel2);border-radius:8px;margin-bottom:6px;}
+  .folder-row .name{flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .folder-row .count{color:var(--sub);font-size:12px;}
+  .empty-hint{color:var(--sub);font-size:13px;padding:6px 2px;}
+  #folderList{margin-bottom:12px;}
+  .block-row{display:grid;grid-template-columns:auto 1fr auto 1fr auto auto auto;gap:8px;align-items:center;
+    background:var(--panel2);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:14px;
+    transition:opacity .15s,outline-color .15s;outline:2px dashed transparent;outline-offset:-2px;}
+  .block-row.dragging{opacity:.35;}
+  .block-row.drag-over{outline-color:var(--accent);}
+  .block-row .dragHandle{cursor:grab;color:var(--sub);font-size:16px;line-height:1;user-select:none;
+    padding:4px 2px;letter-spacing:-1px;}
+  .block-row .dragHandle:active{cursor:grabbing;}
+  .block-row .arrows{display:flex;flex-direction:column;gap:2px;}
+  .block-row .arrows button{padding:2px 6px;font-size:10px;}
+  .presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;}
+  .presets button{font-size:13px;background:var(--panel2);border:1px solid var(--border);}
+  .opts{display:flex;flex-wrap:wrap;gap:18px;}
+  .opts label{display:flex;align-items:center;gap:7px;font-size:14px;cursor:pointer;}
+  .summary{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;}
+  .summary .stat{font-size:13px;color:var(--sub);}
+  .summary .stat b{color:var(--text);}
+  #startBtn{font-size:16px;padding:14px 28px;width:100%;margin-top:4px;}
+  .warn-box{background:#3a2c14;border:1px solid #6b4d1c;color:var(--warn);border-radius:8px;padding:10px 12px;font-size:13px;margin-top:10px;}
+
+  /* Session view */
+  #session{position:fixed;inset:0;background:#000;display:none;flex-direction:column;z-index:10;}
+  #session.active{display:flex;}
+  #imgWrap{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;}
+  #imgWrap img{max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;}
+  #hud{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;
+    padding:calc(16px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) 16px calc(20px + env(safe-area-inset-left));
+    pointer-events:none;opacity:0;transition:opacity .25s;}
+  #session.show-hud #hud{opacity:1;}
+  #hud .pill{pointer-events:auto;background:rgba(20,20,24,.72);backdrop-filter:blur(6px);border-radius:20px;
+    padding:8px 16px;font-size:14px;color:#e8e8ec;display:flex;align-items:center;gap:10px;}
+  #timerText{font-variant-numeric:tabular-nums;font-weight:600;}
+  #progressBarOuter{position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(255,255,255,.12);}
+  #progressBarInner{height:100%;background:var(--accent);width:0%;transition:width .1s linear;}
+  #controls{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+    display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 24px);
+    opacity:0;transition:opacity .25s;pointer-events:none;}
+  #session.show-hud #controls{opacity:1;pointer-events:auto;}
+  #controls button{background:rgba(30,30,36,.8);color:#fff;border:1px solid rgba(255,255,255,.15);
+    border-radius:10px;padding:12px 16px;font-size:14px;backdrop-filter:blur(6px);}
+  #controls button:hover{background:rgba(50,50,58,.9);}
+  #endScreen{position:absolute;inset:0;background:rgba(10,10,12,.95);display:none;flex-direction:column;
+    align-items:center;justify-content:center;gap:16px;z-index:5;}
+  #endScreen.show{display:flex;}
+  #endScreen h2{font-size:24px;margin:0;}
+  #endScreen p{color:var(--sub);margin:0;}
+  .kbd-hint{color:var(--sub);font-size:12px;margin-top:6px;}
+
+  @media (max-width: 640px){
+    #setup{padding:20px 14px 60px;}
+    .card{padding:14px 14px;}
+    .block-row{grid-template-columns:1fr;gap:6px;justify-items:start;}
+    .block-row .arrows{flex-direction:row;}
+    .block-row .dragHandle{display:none;}
+    .folder-row{flex-wrap:wrap;}
+    .folder-row .name{flex-basis:100%;order:-1;white-space:normal;}
+    .row{flex-wrap:wrap;}
+    button{padding:11px 14px;}
+    #controls button{padding:13px 16px;font-size:15px;}
+    #hud .pill{font-size:13px;padding:7px 12px;}
+  }
+  #imgWrap.flip img{transform:scaleX(-1);}
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <h1>Reference Timer</h1>
+  <div class="tagline">Timed reference-image study sessions from your own folders.<br>Everything runs locally in your browser — your images are never uploaded or sent anywhere.</div>
+
+  <div class="card">
+    <h2>1. Image Folders</h2>
+    <div id="autoStatus" class="empty-hint" style="display:none;margin-bottom:10px;"></div>
+    <div id="folderList"></div>
+    <div class="row">
+      <button class="primary" id="addFolderBtn">＋ Add Folder…</button>
+      <button class="ghost" id="addFilesBtn">＋ Add Individual Files…</button>
+      <button class="ghost" id="refreshBtn" style="display:none;">⟳ Refresh from Disk</button>
+      <button class="ghost danger" id="clearFoldersBtn">Clear All</button>
+    </div>
+    <div id="iosHint" class="empty-hint" style="display:none;margin-top:8px;"></div>
+    <input type="file" id="folderInput" webkitdirectory multiple style="display:none">
+    <input type="file" id="filesInput" multiple accept="image/*" style="display:none">
+  </div>
+
+  <div class="card">
+    <h2>2. Schedule</h2>
+    <div class="presets" id="presets"></div>
+    <div id="blockList"></div>
+    <button class="ghost" id="addBlockBtn">＋ Add Block</button>
+  </div>
+
+  <div class="card">
+    <h2>3. Options</h2>
+    <div class="opts">
+      <label><input type="checkbox" id="optShuffle" checked> Shuffle images</label>
+      <label><input type="checkbox" id="optShuffleBlocks"> Shuffle block order too</label>
+      <label><input type="checkbox" id="optLoop"> Loop session when finished</label>
+      <label><input type="checkbox" id="optFlip"> Randomly flip images</label>
+      <label><input type="checkbox" id="optGrayscale"> Grayscale</label>
+      <label><input type="checkbox" id="optNoRepeat" checked> Avoid repeats until pool exhausted</label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="summary">
+      <div class="stat"><b id="sumImages">0</b> images needed &nbsp;·&nbsp; <b id="sumPool">0</b> in pool &nbsp;·&nbsp; total time <b id="sumTime">0:00</b></div>
+    </div>
+    <div id="warnBox" class="warn-box" style="display:none"></div>
+    <button class="primary" id="startBtn" disabled>Start Session</button>
+  </div>
+</div>
+
+<div id="session">
+  <div id="endScreen">
+    <h2 id="endTitle">Session Complete</h2>
+    <p id="endSub">Nice work.</p>
+    <div class="row">
+      <button class="primary" id="restartBtn">Run Again</button>
+      <button class="ghost" id="backBtn">Back to Setup</button>
+    </div>
+  </div>
+  <div id="imgWrap"><img id="mainImg" alt=""></div>
+  <div id="hud">
+    <div class="pill"><span id="counterText">1 / 10</span></div>
+    <div class="pill"><span id="timerText">0:30</span></div>
+  </div>
+  <div id="progressBarOuter"><div id="progressBarInner"></div></div>
+  <div id="controls">
+    <button id="prevBtn">⏮ Prev</button>
+    <button id="pauseBtn">⏸ Pause</button>
+    <button id="nextBtn">Next ⏭</button>
+    <button id="flipBtn">↔ Flip</button>
+    <button id="exitBtn">✕ Exit</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  const IMG_RE = /\.(jpe?g|png|gif|webp|bmp|avif|svg)$/i;
+
+  // ---------- state ----------
+  // each folder: {id, name, auto:bool, enabled, files:[{kind:'file',file}|{kind:'url',url,name}]}
+  let folders = [];
+  let blocks = [];    // {count, seconds}
+  let folderIdSeq = 1;
+  let autoScanAvailable = false;
+
+  // ---------- folder / file management ----------
+  const folderListEl = document.getElementById('folderList');
+  const folderInput = document.getElementById('folderInput');
+  const filesInput = document.getElementById('filesInput');
+  const autoStatusEl = document.getElementById('autoStatus');
+  const refreshBtn = document.getElementById('refreshBtn');
+
+  document.getElementById('addFolderBtn').onclick = () => folderInput.click();
+  document.getElementById('addFilesBtn').onclick = () => filesInput.click();
+  document.getElementById('clearFoldersBtn').onclick = () => { folders = []; renderFolders(); };
+  refreshBtn.onclick = () => loadAutoFolders();
+
+  folderInput.onchange = (e) => {
+    const files = Array.from(e.target.files).filter(f => IMG_RE.test(f.name));
+    if (!files.length) { folderInput.value=''; return; }
+    const rel = files[0].webkitRelativePath || files[0].name;
+    const topName = rel.split('/')[0];
+    folders.push({id: folderIdSeq++, name: topName, auto:false, enabled: true,
+      files: files.map(f => ({kind:'file', file:f}))});
+    renderFolders();
+    folderInput.value = '';
+  };
+
+  filesInput.onchange = (e) => {
+    const files = Array.from(e.target.files).filter(f => IMG_RE.test(f.name));
+    if (!files.length) { filesInput.value=''; return; }
+    folders.push({id: folderIdSeq++, name: `${files.length} selected file(s)`, auto:false, enabled: true,
+      files: files.map(f => ({kind:'file', file:f}))});
+    renderFolders();
+    filesInput.value = '';
+  };
+
+  function encodeRelPath(rel){
+    return rel.split('/').map(encodeURIComponent).join('/');
+  }
+
+  function loadAutoFolders(){
+    autoStatusEl.style.display = 'block';
+    autoStatusEl.textContent = 'Scanning folder…';
+    return fetch('/api/scan').then(r => r.ok ? r.json() : null).catch(() => null).then(data => {
+      if (!data){
+        autoScanAvailable = false;
+        refreshBtn.style.display = 'none';
+        const isLocal = ['127.0.0.1','localhost'].includes(location.hostname);
+        autoStatusEl.textContent = isLocal
+          ? 'Opened as a local file — folders won’t be remembered between launches. Use "Start Reference Timer.command" instead to auto-load folders from disk every time.'
+          : 'Your photos stay on your device — nothing is uploaded anywhere. Pick a folder below to begin; you’ll need to re-pick it if you reload the page.';
+        return;
+      }
+      autoScanAvailable = true;
+      refreshBtn.style.display = 'inline-block';
+      const manualEnabled = {};
+      folders.filter(f => !f.auto).forEach(f => manualEnabled[f.name] = true);
+      const prevAutoEnabled = {};
+      folders.filter(f => f.auto).forEach(f => prevAutoEnabled[f.name] = f.enabled);
+
+      folders = folders.filter(f => !f.auto);
+      data.folders.forEach(f => {
+        folders.unshift({
+          id: folderIdSeq++,
+          name: f.name,
+          auto: true,
+          enabled: f.name in prevAutoEnabled ? prevAutoEnabled[f.name] : true,
+          files: f.images.map(rel => ({kind:'url', url: '/images/' + encodeRelPath(rel), name: rel}))
+        });
+      });
+      autoStatusEl.textContent = `Auto-loaded ${data.folders.length} folder(s) from disk — no need to re-select these.`;
+      renderFolders();
+    });
+  }
+
+  function renderFolders(){
+    folderListEl.innerHTML = '';
+    if (!folders.length){
+      folderListEl.innerHTML = '<div class="empty-hint">No folders added yet.</div>';
+    }
+    folders.forEach(f => {
+      const row = document.createElement('div');
+      row.className = 'folder-row';
+      row.innerHTML = `
+        <input type="checkbox" ${f.enabled ? 'checked':''} data-id="${f.id}" class="folderToggle">
+        <div class="name" title="${f.name}">${f.name}${f.auto ? ' <span style="color:var(--accent);font-size:11px;">(from disk)</span>' : ''}</div>
+        <div class="count">${f.files.length} img</div>
+        <button class="ghost danger removeFolder" data-id="${f.id}" style="padding:4px 10px;font-size:12px;">Remove</button>
+      `;
+      folderListEl.appendChild(row);
+    });
+    folderListEl.querySelectorAll('.folderToggle').forEach(cb => {
+      cb.onchange = () => {
+        const f = folders.find(x => x.id == cb.dataset.id);
+        f.enabled = cb.checked;
+        updateSummary();
+      };
+    });
+    folderListEl.querySelectorAll('.removeFolder').forEach(btn => {
+      btn.onclick = () => {
+        folders = folders.filter(x => x.id != btn.dataset.id);
+        renderFolders();
+      };
+    });
+    updateSummary();
+  }
+
+  function pool(){
+    let out = [];
+    folders.filter(f => f.enabled).forEach(f => out.push(...f.files));
+    return out;
+  }
+
+  // ---------- schedule blocks ----------
+  const blockListEl = document.getElementById('blockList');
+  let dragSrcIndex = null;
+
+  function addBlock(count, seconds){
+    blocks.push({count: count || 5, seconds: seconds || 30});
+    renderBlocks();
+  }
+
+  const PRESET_DEFS = [
+    ['10 × 30s', 10, 30],
+    ['5 × 1m', 5, 60],
+    ['1 × 5m', 1, 300],
+    ['1 × 10m', 1, 600],
+    ['20 × 15s (gestures)', 20, 15],
+  ];
+  const presetsEl = document.getElementById('presets');
+  PRESET_DEFS.forEach(([label, c, s]) => {
+    const b = document.createElement('button');
+    b.textContent = '+ ' + label;
+    b.onclick = () => addBlock(c, s);
+    presetsEl.appendChild(b);
+  });
+
+  function fmtDuration(totalSeconds){
+    if (totalSeconds % 60 === 0 && totalSeconds >= 60) return (totalSeconds/60) + 'm';
+    if (totalSeconds < 60) return totalSeconds + 's';
+    return Math.floor(totalSeconds/60) + 'm ' + (totalSeconds%60) + 's';
+  }
+
+  function renderBlocks(){
+    blockListEl.innerHTML = '';
+    if (!blocks.length){
+      blockListEl.innerHTML = '<div class="empty-hint">No blocks yet — add one or use a preset above.</div>';
+    }
+    blocks.forEach((b, i) => {
+      const row = document.createElement('div');
+      row.className = 'block-row';
+      row.draggable = true;
+      row.innerHTML = `
+        <div class="dragHandle" title="Drag to reorder">⠿</div>
+        <div class="row">
+          <input type="number" min="1" value="${b.count}" class="bCount" style="width:56px"> images
+        </div>
+        <div>for</div>
+        <div class="row">
+          <input type="number" min="1" value="${b.seconds}" class="bSeconds" style="width:64px">
+          <select class="bUnit">
+            <option value="1" ${'sec'}>sec</option>
+            <option value="60">min</option>
+          </select>
+        </div>
+        <div class="arrows">
+          <button class="upBtn" ${i===0?'disabled':''}>▲</button>
+          <button class="downBtn" ${i===blocks.length-1?'disabled':''}>▼</button>
+        </div>
+        <div style="color:var(--sub);font-size:12px;white-space:nowrap">${fmtDuration(b.seconds)} each</div>
+        <button class="ghost danger delBtn" style="padding:4px 10px;font-size:12px;">✕</button>
+      `;
+      // pick sensible default unit display
+      const unitSel = row.querySelector('.bUnit');
+      const secInput = row.querySelector('.bSeconds');
+      if (b.seconds % 60 === 0 && b.seconds >= 60){
+        unitSel.value = '60';
+        secInput.value = b.seconds/60;
+      } else {
+        unitSel.value = '1';
+        secInput.value = b.seconds;
+      }
+
+      row.querySelector('.bCount').oninput = (e) => { b.count = Math.max(1, parseInt(e.target.value)||1); updateSummary(); };
+      const recompute = () => {
+        const mult = parseInt(unitSel.value);
+        b.seconds = Math.max(1, (parseInt(secInput.value)||1) * mult);
+        updateSummary();
+      };
+      secInput.oninput = recompute;
+      unitSel.onchange = recompute;
+      row.querySelector('.delBtn').onclick = () => { blocks.splice(i,1); renderBlocks(); };
+      row.querySelector('.upBtn').onclick = () => { if(i>0){[blocks[i-1],blocks[i]]=[blocks[i],blocks[i-1]]; renderBlocks();} };
+      row.querySelector('.downBtn').onclick = () => { if(i<blocks.length-1){[blocks[i+1],blocks[i]]=[blocks[i],blocks[i+1]]; renderBlocks();} };
+
+      row.addEventListener('dragstart', (e) => {
+        dragSrcIndex = i;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(i));
+        requestAnimationFrame(() => row.classList.add('dragging'));
+      });
+      row.addEventListener('dragend', () => {
+        dragSrcIndex = null;
+        blockListEl.querySelectorAll('.block-row').forEach(r => r.classList.remove('dragging', 'drag-over'));
+      });
+      row.addEventListener('dragover', (e) => {
+        if (dragSrcIndex === null) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        row.classList.add('drag-over');
+      });
+      row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+      row.addEventListener('drop', (e) => {
+        e.preventDefault();
+        row.classList.remove('drag-over');
+        const srcIndex = dragSrcIndex;
+        if (srcIndex === null || srcIndex === i) return;
+        const [moved] = blocks.splice(srcIndex, 1);
+        const insertAt = srcIndex < i ? i - 1 : i; // removal shifted later indices down by one
+        blocks.splice(insertAt, 0, moved);
+        renderBlocks();
+      });
+
+      blockListEl.appendChild(row);
+    });
+    updateSummary();
+  }
+
+  document.getElementById('addBlockBtn').onclick = () => addBlock(5, 30);
+
+  // ---------- summary / validation ----------
+  function updateSummary(){
+    const needed = blocks.reduce((a,b) => a + b.count, 0);
+    const totalTime = blocks.reduce((a,b) => a + b.count * b.seconds, 0);
+    const poolSize = pool().length;
+    document.getElementById('sumImages').textContent = needed;
+    document.getElementById('sumPool').textContent = poolSize;
+    const mins = Math.floor(totalTime/60), secs = totalTime%60;
+    document.getElementById('sumTime').textContent = `${mins}:${String(secs).padStart(2,'0')}`;
+
+    const warnBox = document.getElementById('warnBox');
+    const startBtn = document.getElementById('startBtn');
+    if (poolSize === 0){
+      warnBox.style.display='block';
+      warnBox.textContent = 'Add at least one folder with images to continue.';
+      startBtn.disabled = true;
+    } else if (needed === 0){
+      warnBox.style.display='block';
+      warnBox.textContent = 'Add at least one schedule block.';
+      startBtn.disabled = true;
+    } else if (needed > poolSize){
+      const optNoRepeat = document.getElementById('optNoRepeat').checked;
+      warnBox.style.display='block';
+      warnBox.textContent = optNoRepeat
+        ? `Schedule needs ${needed} images but pool only has ${poolSize} — some images will repeat.`
+        : `Schedule needs ${needed} images but pool only has ${poolSize} — repeats allowed, so this is fine.`;
+      startBtn.disabled = false;
+    } else {
+      warnBox.style.display='none';
+      startBtn.disabled = false;
+    }
+  }
+  document.getElementById('optNoRepeat').onchange = updateSummary;
+
+  // seed a sensible default schedule matching the user's example
+  addBlock(10, 30);
+  addBlock(5, 60);
+  addBlock(1, 300);
+  addBlock(1, 600);
+  renderFolders();
+  loadAutoFolders();
+
+  // iOS/iPadOS Safari has no folder picker (webkitdirectory is ignored) —
+  // point people at the multi-select file picker instead.
+  const isIOS = /iP(hone|od|ad)/.test(navigator.platform) ||
+    (navigator.userAgent.includes('Mac') && navigator.maxTouchPoints > 1);
+  if (isIOS){
+    const iosHint = document.getElementById('iosHint');
+    iosHint.style.display = 'block';
+    iosHint.textContent = 'On iPhone/iPad, Safari can’t select a whole folder — use "Add Individual Files…" and multi-select photos from your Photos library or Files app instead.';
+  }
+
+  // registers only on http(s)/localhost (secure contexts) — silently does
+  // nothing when opened as a plain file://, no feature-detection needed beyond this
+  if ('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  // ---------- session engine ----------
+  function shuffle(arr){
+    const a = arr.slice();
+    for (let i = a.length-1; i>0; i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [a[i],a[j]] = [a[j],a[i]];
+    }
+    return a;
+  }
+
+  let queue = [];        // [{file, seconds}]
+  let qIndex = 0;
+  let remaining = 0;
+  let timerHandle = null;
+  let paused = false;
+  let lastTick = 0;
+  let currentURL = null;
+  let flipThisImage = false;
+
+  const sessionEl = document.getElementById('session');
+  const imgWrap = document.getElementById('imgWrap');
+  const mainImg = document.getElementById('mainImg');
+  const counterText = document.getElementById('counterText');
+  const timerText = document.getElementById('timerText');
+  const progressInner = document.getElementById('progressBarInner');
+  const endScreen = document.getElementById('endScreen');
+
+  function buildQueue(){
+    const noRepeat = document.getElementById('optNoRepeat').checked;
+    const doShuffleBlocks = document.getElementById('optShuffleBlocks').checked;
+    const doShuffleImgs = document.getElementById('optShuffle').checked;
+
+    let blockOrder = blocks.slice();
+    if (doShuffleBlocks) blockOrder = shuffle(blockOrder);
+
+    let source = pool();
+    let bag = doShuffleImgs ? shuffle(source) : source.slice();
+    let bagIdx = 0;
+
+    function nextImage(){
+      if (bagIdx >= bag.length){
+        if (noRepeat && bag.length > 0){
+          bag = doShuffleImgs ? shuffle(source) : source.slice();
+          bagIdx = 0;
+        } else if (!noRepeat) {
+          bag = doShuffleImgs ? shuffle(source) : source.slice();
+          bagIdx = 0;
+        }
+      }
+      return bag[bagIdx++];
+    }
+
+    const q = [];
+    blockOrder.forEach(b => {
+      for (let i=0;i<b.count;i++){
+        const f = nextImage();
+        if (f) q.push({file: f, seconds: b.seconds});
+      }
+    });
+    return q;
+  }
+
+  document.getElementById('startBtn').onclick = () => {
+    queue = buildQueue();
+    if (!queue.length) return;
+    qIndex = 0;
+    sessionEl.classList.add('active');
+    endScreen.classList.remove('show');
+    document.body.requestFullscreen?.().catch(()=>{});
+    showImage(0);
+  };
+
+  function showImage(i){
+    if (i < 0) i = 0;
+    if (i >= queue.length){
+      finishSession();
+      return;
+    }
+    qIndex = i;
+    const item = queue[qIndex];
+    if (currentURL) { URL.revokeObjectURL(currentURL); currentURL = null; }
+    if (item.file.kind === 'file'){
+      currentURL = URL.createObjectURL(item.file.file);
+      mainImg.src = currentURL;
+    } else {
+      mainImg.src = item.file.url;
+    }
+
+    const flipOpt = document.getElementById('optFlip').checked;
+    flipThisImage = flipOpt && Math.random() < 0.5;
+    imgWrap.classList.toggle('flip', flipThisImage);
+    mainImg.style.filter = document.getElementById('optGrayscale').checked ? 'grayscale(1)' : 'none';
+
+    counterText.textContent = `${qIndex+1} / ${queue.length}`;
+    remaining = item.seconds;
+    updateTimerDisplay(item.seconds);
+    startTick(item.seconds);
+  }
+
+  function updateTimerDisplay(secLeft){
+    const m = Math.floor(secLeft/60), s = Math.floor(secLeft%60);
+    timerText.textContent = `${m}:${String(s).padStart(2,'0')}`;
+    const item = queue[qIndex];
+    const pct = 100 * (1 - secLeft/item.seconds);
+    progressInner.style.width = pct + '%';
+  }
+
+  function startTick(totalSeconds){
+    clearInterval(timerHandle);
+    let endAt = Date.now() + totalSeconds*1000;
+    paused = false;
+    setPauseUI();
+    timerHandle = setInterval(() => {
+      if (paused) { endAt = Date.now() + remaining*1000; return; }
+      remaining = (endAt - Date.now())/1000;
+      if (remaining <= 0){
+        clearInterval(timerHandle);
+        showImage(qIndex+1);
+      } else {
+        updateTimerDisplay(remaining);
+      }
+    }, 100);
+  }
+
+  function togglePause(){
+    paused = !paused;
+    setPauseUI();
+  }
+  function setPauseUI(){
+    document.getElementById('pauseBtn').textContent = paused ? '▶ Resume' : '⏸ Pause';
+  }
+
+  function finishSession(){
+    clearInterval(timerHandle);
+    const loop = document.getElementById('optLoop').checked;
+    if (loop){
+      queue = buildQueue();
+      qIndex = 0;
+      showImage(0);
+      return;
+    }
+    document.getElementById('endTitle').textContent = 'Session Complete';
+    document.getElementById('endSub').textContent = `Viewed ${queue.length} images.`;
+    endScreen.classList.add('show');
+  }
+
+  function exitSession(){
+    clearInterval(timerHandle);
+    sessionEl.classList.remove('active');
+    endScreen.classList.remove('show');
+    if (document.fullscreenElement) document.exitFullscreen?.();
+  }
+
+  document.getElementById('pauseBtn').onclick = togglePause;
+  document.getElementById('nextBtn').onclick = () => showImage(qIndex+1);
+  document.getElementById('prevBtn').onclick = () => showImage(qIndex-1);
+  document.getElementById('exitBtn').onclick = exitSession;
+  document.getElementById('flipBtn').onclick = () => {
+    flipThisImage = !flipThisImage;
+    imgWrap.classList.toggle('flip', flipThisImage);
+  };
+  document.getElementById('restartBtn').onclick = () => {
+    queue = buildQueue();
+    qIndex = 0;
+    endScreen.classList.remove('show');
+    showImage(0);
+  };
+  document.getElementById('backBtn').onclick = exitSession;
+
+  // HUD show/hide — stays up while the pointer rests over the controls,
+  // so clicking Next/Prev repeatedly without moving the mouse won't hide them.
+  let hudTimeout = null;
+  let hudLocked = false;
+  const controlsEl = document.getElementById('controls');
+
+  function bumpHud(){
+    sessionEl.classList.add('show-hud');
+    clearTimeout(hudTimeout);
+    if (!hudLocked){
+      hudTimeout = setTimeout(() => sessionEl.classList.remove('show-hud'), 2200);
+    }
+  }
+
+  sessionEl.addEventListener('mousemove', bumpHud);
+  // touch devices never fire mousemove, so a tap anywhere (including on a
+  // control button) has to reveal/renew the HUD too, or it's unreachable.
+  sessionEl.addEventListener('pointerdown', bumpHud);
+  controlsEl.addEventListener('mouseenter', () => { hudLocked = true; bumpHud(); });
+  controlsEl.addEventListener('mouseleave', () => { hudLocked = false; bumpHud(); });
+
+  document.addEventListener('keydown', (e) => {
+    if (!sessionEl.classList.contains('active')) return;
+    switch(e.key){
+      case ' ': e.preventDefault(); togglePause(); break;
+      case 'ArrowRight': case 'n': showImage(qIndex+1); break;
+      case 'ArrowLeft': case 'p': showImage(qIndex-1); break;
+      case 'f': document.getElementById('flipBtn').click(); break;
+      case 'Escape': exitSession(); break;
+    }
+    bumpHud();
+  });
+})();
+</script>
+</body>
+</html>
