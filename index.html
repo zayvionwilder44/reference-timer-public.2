@@ -105,6 +105,50 @@
     #hud .pill{font-size:13px;padding:7px 12px;}
   }
   #imgWrap.flip img{transform:scaleX(-1);}
+
+  /* Tag chips */
+  .tag-chip{display:inline-flex;align-items:center;padding:6px 12px;border-radius:999px;font-size:13px;cursor:pointer;
+    background:var(--panel2);color:var(--text);border:1px solid var(--border);user-select:none;transition:.15s;}
+  .tag-chip.selected{background:var(--accent);color:#0c0d10;border-color:var(--accent);font-weight:600;}
+  .tag-chips{display:flex;flex-wrap:wrap;gap:8px;}
+
+  /* Filter-by-tags card */
+  .matchToggle{display:flex;gap:8px;margin-top:10px;font-size:13px;align-items:center;}
+  .matchToggle button{padding:5px 12px;font-size:12px;}
+  .matchToggle button.active{background:var(--accent2);color:#fff;}
+
+  /* Full-screen modal shell (photo grid, photo detail, manage tags, batch tag) */
+  .modal-overlay{position:fixed;inset:0;background:rgba(8,9,12,.96);z-index:20;display:none;flex-direction:column;}
+  .modal-overlay.active{display:flex;}
+  .modal-header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;
+    border-bottom:1px solid var(--border);gap:10px;flex-wrap:wrap;}
+  .modal-header h3{margin:0;font-size:16px;font-weight:600;flex:1;min-width:100px;text-align:center;}
+  .modal-body{flex:1;overflow-y:auto;padding:16px;max-width:900px;margin:0 auto;width:100%;}
+
+  /* Photo grid */
+  .photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:4px;}
+  .photo-cell{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;cursor:pointer;background:var(--panel2);}
+  .photo-cell img{width:100%;height:100%;object-fit:cover;display:block;}
+  .photo-cell.dimmed img{opacity:.4;}
+  .photo-cell.selected{outline:3px solid var(--accent);outline-offset:-3px;}
+  .photo-cell .tagBadge{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.65);border-radius:50%;
+    width:20px;height:20px;display:flex;align-items:center;justify-content:center;font-size:11px;}
+  .photo-cell .selectMark{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;
+    background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;}
+  .photo-cell.selected .selectMark{background:var(--accent);color:#0c0d10;}
+
+  /* Photo detail modal */
+  .photo-detail-img{max-width:100%;max-height:46vh;display:block;margin:0 auto 16px;border-radius:10px;background:#000;object-fit:contain;}
+
+  /* Batch action bar */
+  .batchBar{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--border);
+    padding:12px 16px;display:none;}
+  .batchBar.show{display:block;}
+
+  /* Manage tags list */
+  .tagManageRow{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--panel2);
+    border-radius:8px;margin-bottom:6px;}
+  .tagManageRow .name{flex:1;font-size:14px;}
 </style>
 </head>
 <body>
@@ -147,12 +191,94 @@
     </div>
   </div>
 
+  <div class="card" id="tagFilterCard" style="display:none;">
+    <h2>4. Filter by Tags</h2>
+    <div id="tagFilterEmpty" class="empty-hint">No tags yet — add some via Manage Tags, or while tagging a photo.</div>
+    <div class="tag-chips" id="tagFilterChips"></div>
+    <div class="matchToggle" id="matchToggleRow" style="display:none;">
+      <span style="color:var(--sub)">Match:</span>
+      <button id="matchAnyBtn" class="active">Any</button>
+      <button id="matchAllBtn">All</button>
+    </div>
+    <div class="row" style="margin-top:12px;">
+      <button class="ghost" id="manageTagsBtn">🏷️ Manage Tags</button>
+    </div>
+  </div>
+
   <div class="card">
     <div class="summary">
       <div class="stat"><b id="sumImages">0</b> images needed &nbsp;·&nbsp; <b id="sumPool">0</b> in pool &nbsp;·&nbsp; total time <b id="sumTime">0:00</b></div>
     </div>
     <div id="warnBox" class="warn-box" style="display:none"></div>
     <button class="primary" id="startBtn" disabled>Start Session</button>
+  </div>
+</div>
+
+<!-- Photo grid modal: browse + tag one folder's photos -->
+<div class="modal-overlay" id="photoGridModal">
+  <div class="modal-header">
+    <button class="ghost" id="photoGridBackBtn">← Back</button>
+    <h3 id="photoGridTitle">Folder</h3>
+    <div class="row">
+      <button class="ghost" id="selectModeBtn">Select</button>
+      <button class="ghost" id="selectAllBtn" style="display:none;">Select All</button>
+    </div>
+  </div>
+  <div class="modal-body">
+    <div class="photo-grid" id="photoGrid"></div>
+  </div>
+  <div class="batchBar" id="batchBar">
+    <button class="primary" id="batchTagOpenBtn" style="width:100%;">Tag Selected (0)</button>
+  </div>
+</div>
+
+<!-- Photo detail modal: tag a single photo -->
+<div class="modal-overlay" id="photoDetailModal">
+  <div class="modal-header">
+    <button class="ghost" id="photoDetailCancelBtn">Cancel</button>
+    <h3>Tag Photo</h3>
+    <button class="primary" id="photoDetailDoneBtn">Done</button>
+  </div>
+  <div class="modal-body">
+    <img id="photoDetailImg" class="photo-detail-img" alt="">
+    <div class="tag-chips" id="photoDetailChips"></div>
+    <div class="row" style="margin-top:14px;">
+      <input type="text" id="photoDetailNewTag" placeholder="New tag">
+      <button class="ghost" id="photoDetailAddTagBtn">Add</button>
+    </div>
+  </div>
+</div>
+
+<!-- Batch tag modal: apply tags to multiple selected photos at once -->
+<div class="modal-overlay" id="batchTagModal">
+  <div class="modal-header">
+    <button class="ghost" id="batchTagCancelBtn">Cancel</button>
+    <h3 id="batchTagTitle">Tag Photos</h3>
+    <button class="primary" id="batchTagApplyBtn">Apply</button>
+  </div>
+  <div class="modal-body">
+    <div class="tag-chips" id="batchTagChips"></div>
+    <div class="row" style="margin-top:14px;">
+      <input type="text" id="batchTagNewTag" placeholder="New tag">
+      <button class="ghost" id="batchTagAddTagBtn">Add</button>
+    </div>
+    <div class="empty-hint" id="batchTagStatus" style="margin-top:12px;"></div>
+  </div>
+</div>
+
+<!-- Manage tags modal: build a personal tag list ahead of time -->
+<div class="modal-overlay" id="manageTagsModal">
+  <div class="modal-header">
+    <button class="ghost" id="manageTagsCloseBtn">← Back</button>
+    <h3>Manage Tags</h3>
+    <div style="min-width:60px;"></div>
+  </div>
+  <div class="modal-body">
+    <div class="row" style="margin-bottom:16px;">
+      <input type="text" id="manageTagsNewTag" placeholder="New tag">
+      <button class="primary" id="manageTagsAddBtn">Add</button>
+    </div>
+    <div id="manageTagsList"></div>
   </div>
 </div>
 
@@ -190,6 +316,8 @@
   let blocks = [];    // {count, seconds}
   let folderIdSeq = 1;
   let autoScanAvailable = false;
+  let tagsAvailable = false;   // true once /api/tags responds — local-server mode only
+  let tagData = {allTagNames: [], hashToTags: {}, pathToHash: {}, activeFilter: {tagNames: [], matchAll: false}};
 
   // ---------- folder / file management ----------
   const folderListEl = document.getElementById('folderList');
@@ -274,6 +402,7 @@
         <input type="checkbox" ${f.enabled ? 'checked':''} data-id="${f.id}" class="folderToggle">
         <div class="name" title="${f.name}">${f.name}${f.auto ? ' <span style="color:var(--accent);font-size:11px;">(from disk)</span>' : ''}</div>
         <div class="count">${f.files.length} img</div>
+        ${f.auto && tagsAvailable ? `<button class="ghost tagFolderBtn" data-id="${f.id}" style="padding:4px 10px;font-size:12px;">🏷️ Tag</button>` : ''}
         <button class="ghost danger removeFolder" data-id="${f.id}" style="padding:4px 10px;font-size:12px;">Remove</button>
       `;
       folderListEl.appendChild(row);
@@ -291,14 +420,327 @@
         renderFolders();
       };
     });
+    folderListEl.querySelectorAll('.tagFolderBtn').forEach(btn => {
+      btn.onclick = () => {
+        const f = folders.find(x => x.id == btn.dataset.id);
+        openPhotoGrid(f);
+      };
+    });
     updateSummary();
+  }
+
+  function tagsForItem(item){
+    if (!item || item.kind !== 'url') return [];
+    const hash = tagData.pathToHash[item.name];
+    if (!hash) return [];
+    return tagData.hashToTags[hash] || [];
+  }
+
+  function filterMatches(tags){
+    const ft = tagData.activeFilter.tagNames;
+    if (!ft.length) return true;
+    const set = new Set(tags);
+    return tagData.activeFilter.matchAll ? ft.every(t => set.has(t)) : ft.some(t => set.has(t));
   }
 
   function pool(){
     let out = [];
     folders.filter(f => f.enabled).forEach(f => out.push(...f.files));
+    if (tagData.activeFilter.tagNames.length){
+      out = out.filter(item => filterMatches(tagsForItem(item)));
+    }
     return out;
   }
+
+  // ---------- tags ----------
+  // Tags are keyed by content hash server-side (survives renames/moves), with
+  // a path→hash cache — same design as the iOS app's TagStore, just persisted
+  // to tags.json by the Python server instead of an app sandbox. Only "from
+  // disk" folders are taggable: manually-picked files have no stable
+  // server-relative path to hash against.
+  const tagFilterCard = document.getElementById('tagFilterCard');
+  const tagFilterEmpty = document.getElementById('tagFilterEmpty');
+  const tagFilterChips = document.getElementById('tagFilterChips');
+  const matchToggleRow = document.getElementById('matchToggleRow');
+  const matchAnyBtn = document.getElementById('matchAnyBtn');
+  const matchAllBtn = document.getElementById('matchAllBtn');
+
+  function loadTagData(){
+    return fetch('/api/tags').then(r => r.ok ? r.json() : null).catch(() => null).then(data => {
+      tagsAvailable = !!data;
+      if (data) tagData = data;
+      renderFolders();
+      renderTagFilterCard();
+      updateSummary();
+    });
+  }
+
+  function postJSON(url, body){
+    return fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)})
+      .then(r => r.json())
+      .then(data => { tagData = data; return data; });
+  }
+  const apiSetTags = (path, tags) => postJSON('/api/set_tags', {path, tags});
+  const apiAddTags = (paths, tags) => postJSON('/api/add_tags', {paths, tags});
+  const apiCreateTag = (name) => postJSON('/api/create_tag', {name});
+  const apiDeleteTag = (name) => postJSON('/api/delete_tag', {name});
+  const apiSetFilter = (tagNames, matchAll) => postJSON('/api/set_filter', {tagNames, matchAll});
+
+  function renderChipRow(container, names, selectedSet, onToggle){
+    container.innerHTML = '';
+    names.forEach(name => {
+      const chip = document.createElement('div');
+      chip.className = 'tag-chip' + (selectedSet.has(name) ? ' selected' : '');
+      chip.textContent = name;
+      chip.onclick = () => onToggle(name);
+      container.appendChild(chip);
+    });
+  }
+
+  function renderTagFilterCard(){
+    if (!tagsAvailable){ tagFilterCard.style.display = 'none'; return; }
+    tagFilterCard.style.display = 'block';
+    tagFilterEmpty.style.display = tagData.allTagNames.length ? 'none' : 'block';
+    const selected = new Set(tagData.activeFilter.tagNames);
+    renderChipRow(tagFilterChips, tagData.allTagNames, selected, (name) => {
+      const next = new Set(tagData.activeFilter.tagNames);
+      next.has(name) ? next.delete(name) : next.add(name);
+      apiSetFilter(Array.from(next), tagData.activeFilter.matchAll).then(() => {
+        renderTagFilterCard();
+        updateSummary();
+      });
+    });
+    matchToggleRow.style.display = tagData.activeFilter.tagNames.length ? 'flex' : 'none';
+    matchAnyBtn.classList.toggle('active', !tagData.activeFilter.matchAll);
+    matchAllBtn.classList.toggle('active', tagData.activeFilter.matchAll);
+  }
+  matchAnyBtn.onclick = () => apiSetFilter(tagData.activeFilter.tagNames, false).then(() => { renderTagFilterCard(); updateSummary(); });
+  matchAllBtn.onclick = () => apiSetFilter(tagData.activeFilter.tagNames, true).then(() => { renderTagFilterCard(); updateSummary(); });
+
+  // ---- generic modal helpers ----
+  function openModal(id){ document.getElementById(id).classList.add('active'); }
+  function closeModal(id){ document.getElementById(id).classList.remove('active'); }
+
+  // ---- photo grid (browse + tag one folder) ----
+  const photoGridModal = document.getElementById('photoGridModal');
+  const photoGrid = document.getElementById('photoGrid');
+  const photoGridTitle = document.getElementById('photoGridTitle');
+  const selectModeBtn = document.getElementById('selectModeBtn');
+  const selectAllBtn = document.getElementById('selectAllBtn');
+  const batchBar = document.getElementById('batchBar');
+  const batchTagOpenBtn = document.getElementById('batchTagOpenBtn');
+
+  let currentGridFolder = null;
+  let selectMode = false;
+  let selectedPaths = new Set();
+
+  function openPhotoGrid(folder){
+    currentGridFolder = folder;
+    selectMode = false;
+    selectedPaths = new Set();
+    photoGridTitle.textContent = folder.name;
+    selectModeBtn.textContent = 'Select';
+    selectAllBtn.style.display = 'none';
+    renderPhotoGrid();
+    openModal('photoGridModal');
+  }
+
+  function renderPhotoGrid(){
+    photoGrid.innerHTML = '';
+    currentGridFolder.files.forEach(item => {
+      const cell = document.createElement('div');
+      cell.className = 'photo-cell';
+      const isSelected = selectedPaths.has(item.name);
+      if (selectMode && !isSelected) cell.classList.add('dimmed');
+      if (isSelected) cell.classList.add('selected');
+      const tags = tagsForItem(item);
+      cell.innerHTML = `<img src="${item.url}" loading="lazy" alt="">
+        ${tags.length ? '<div class="tagBadge">🏷️</div>' : ''}
+        ${selectMode ? `<div class="selectMark">${isSelected ? '✓' : ''}</div>` : ''}`;
+      cell.onclick = () => {
+        if (selectMode){
+          selectedPaths.has(item.name) ? selectedPaths.delete(item.name) : selectedPaths.add(item.name);
+          renderPhotoGrid();
+          updateBatchBar();
+        } else {
+          openPhotoDetail(item);
+        }
+      };
+      photoGrid.appendChild(cell);
+    });
+  }
+
+  function updateBatchBar(){
+    batchBar.classList.toggle('show', selectMode && selectedPaths.size > 0);
+    batchTagOpenBtn.textContent = `Tag Selected (${selectedPaths.size})`;
+    selectAllBtn.textContent = selectedPaths.size === currentGridFolder.files.length ? 'Deselect All' : 'Select All';
+  }
+
+  selectModeBtn.onclick = () => {
+    selectMode = !selectMode;
+    selectedPaths = new Set();
+    selectModeBtn.textContent = selectMode ? 'Cancel' : 'Select';
+    selectAllBtn.style.display = selectMode ? 'inline-block' : 'none';
+    renderPhotoGrid();
+    updateBatchBar();
+  };
+  selectAllBtn.onclick = () => {
+    selectedPaths = selectedPaths.size === currentGridFolder.files.length
+      ? new Set()
+      : new Set(currentGridFolder.files.map(f => f.name));
+    renderPhotoGrid();
+    updateBatchBar();
+  };
+  document.getElementById('photoGridBackBtn').onclick = () => {
+    closeModal('photoGridModal');
+    renderFolders(); // tag badges may have changed
+  };
+  batchTagOpenBtn.onclick = () => openBatchTag(Array.from(selectedPaths));
+
+  // ---- photo detail (tag one photo) ----
+  const photoDetailModal = document.getElementById('photoDetailModal');
+  const photoDetailImg = document.getElementById('photoDetailImg');
+  const photoDetailChips = document.getElementById('photoDetailChips');
+  const photoDetailNewTag = document.getElementById('photoDetailNewTag');
+
+  let currentDetailItem = null;
+  let detailSelectedTags = new Set();
+
+  function openPhotoDetail(item){
+    currentDetailItem = item;
+    detailSelectedTags = new Set(tagsForItem(item));
+    photoDetailImg.src = item.url;
+    renderPhotoDetailChips();
+    openModal('photoDetailModal');
+  }
+
+  function renderPhotoDetailChips(){
+    renderChipRow(photoDetailChips, tagData.allTagNames, detailSelectedTags, (name) => {
+      detailSelectedTags.has(name) ? detailSelectedTags.delete(name) : detailSelectedTags.add(name);
+      renderPhotoDetailChips();
+    });
+  }
+
+  document.getElementById('photoDetailAddTagBtn').onclick = () => {
+    const name = photoDetailNewTag.value.trim();
+    if (!name) return;
+    apiCreateTag(name).then(() => {
+      detailSelectedTags.add(name);
+      photoDetailNewTag.value = '';
+      renderPhotoDetailChips();
+    });
+  };
+  photoDetailNewTag.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('photoDetailAddTagBtn').click();
+  });
+  document.getElementById('photoDetailCancelBtn').onclick = () => closeModal('photoDetailModal');
+  document.getElementById('photoDetailDoneBtn').onclick = () => {
+    apiSetTags(currentDetailItem.name, Array.from(detailSelectedTags)).then(() => {
+      closeModal('photoDetailModal');
+      renderPhotoGrid();
+      renderTagFilterCard();
+      updateSummary();
+    });
+  };
+
+  // ---- batch tag (apply tags to many selected photos) ----
+  const batchTagChips = document.getElementById('batchTagChips');
+  const batchTagNewTag = document.getElementById('batchTagNewTag');
+  const batchTagStatus = document.getElementById('batchTagStatus');
+  const batchTagApplyBtn = document.getElementById('batchTagApplyBtn');
+
+  let batchPaths = [];
+  let batchSelectedTags = new Set();
+
+  function openBatchTag(paths){
+    batchPaths = paths;
+    batchSelectedTags = new Set();
+    document.getElementById('batchTagTitle').textContent = `Tag ${paths.length} Photo${paths.length===1?'':'s'}`;
+    batchTagStatus.textContent = '';
+    renderBatchTagChips();
+    openModal('batchTagModal');
+  }
+
+  function renderBatchTagChips(){
+    renderChipRow(batchTagChips, tagData.allTagNames, batchSelectedTags, (name) => {
+      batchSelectedTags.has(name) ? batchSelectedTags.delete(name) : batchSelectedTags.add(name);
+      renderBatchTagChips();
+    });
+  }
+
+  document.getElementById('batchTagAddTagBtn').onclick = () => {
+    const name = batchTagNewTag.value.trim();
+    if (!name) return;
+    apiCreateTag(name).then(() => {
+      batchSelectedTags.add(name);
+      batchTagNewTag.value = '';
+      renderBatchTagChips();
+    });
+  };
+  batchTagNewTag.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('batchTagAddTagBtn').click();
+  });
+  document.getElementById('batchTagCancelBtn').onclick = () => closeModal('batchTagModal');
+  batchTagApplyBtn.onclick = () => {
+    if (!batchSelectedTags.size){ closeModal('batchTagModal'); return; }
+    batchTagApplyBtn.disabled = true;
+    batchTagStatus.textContent = `Tagging ${batchPaths.length} photos…`;
+    apiAddTags(batchPaths, Array.from(batchSelectedTags)).then(() => {
+      batchTagApplyBtn.disabled = false;
+      closeModal('batchTagModal');
+      selectMode = false;
+      selectedPaths = new Set();
+      selectModeBtn.textContent = 'Select';
+      selectAllBtn.style.display = 'none';
+      renderPhotoGrid();
+      updateBatchBar();
+      renderTagFilterCard();
+      updateSummary();
+    });
+  };
+
+  // ---- manage tags (build a personal tag list ahead of time) ----
+  const manageTagsList = document.getElementById('manageTagsList');
+  const manageTagsNewTag = document.getElementById('manageTagsNewTag');
+
+  function renderManageTagsList(){
+    manageTagsList.innerHTML = '';
+    if (!tagData.allTagNames.length){
+      manageTagsList.innerHTML = '<div class="empty-hint">No tags yet — add your first one above.</div>';
+      return;
+    }
+    tagData.allTagNames.forEach(name => {
+      const row = document.createElement('div');
+      row.className = 'tagManageRow';
+      row.innerHTML = `<div class="name">${name}</div><button class="ghost danger" style="padding:4px 10px;font-size:12px;">Delete</button>`;
+      row.querySelector('button').onclick = () => {
+        apiDeleteTag(name).then(() => {
+          renderManageTagsList();
+          renderTagFilterCard();
+          updateSummary();
+        });
+      };
+      manageTagsList.appendChild(row);
+    });
+  }
+
+  document.getElementById('manageTagsBtn').onclick = () => {
+    renderManageTagsList();
+    openModal('manageTagsModal');
+  };
+  document.getElementById('manageTagsCloseBtn').onclick = () => closeModal('manageTagsModal');
+  document.getElementById('manageTagsAddBtn').onclick = () => {
+    const name = manageTagsNewTag.value.trim();
+    if (!name) return;
+    apiCreateTag(name).then(() => {
+      manageTagsNewTag.value = '';
+      renderManageTagsList();
+      renderTagFilterCard();
+    });
+  };
+  manageTagsNewTag.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('manageTagsAddBtn').click();
+  });
 
   // ---------- schedule blocks ----------
   const blockListEl = document.getElementById('blockList');
@@ -458,6 +900,7 @@
   addBlock(1, 600);
   renderFolders();
   loadAutoFolders();
+  loadTagData();
 
   // iOS/iPadOS Safari has no folder picker (webkitdirectory is ignored) —
   // point people at the multi-select file picker instead.
